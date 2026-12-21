@@ -7,10 +7,34 @@ import threading
 import time
 import requests
 from datetime import datetime
-from flask import Flask, render_template, jsonify
+import hmac
+from flask import Flask, render_template, jsonify, request, Response
 from pathlib import Path
 
 app = Flask(__name__)
+
+# HTTP Basic auth for every route. Fails closed: with no password set,
+# every request is refused.
+AUTH_USER = os.getenv("SCANNER_USER", "admin")
+AUTH_PASSWORD = os.getenv("SCANNER_PASSWORD", "")
+
+
+@app.before_request
+def require_auth():
+    auth = request.authorization
+    if (
+        AUTH_PASSWORD
+        and auth is not None
+        and auth.type == "basic"
+        and hmac.compare_digest((auth.username or "").encode(), AUTH_USER.encode())
+        and hmac.compare_digest((auth.password or "").encode(), AUTH_PASSWORD.encode())
+    ):
+        return None
+    return Response(
+        "Authentication required\n",
+        401,
+        {"WWW-Authenticate": 'Basic realm="Network Scanner", charset="UTF-8"'},
+    )
 
 # Configuration
 NETWORK = "192.168.12.0/24"  # Network to scan
